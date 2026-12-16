@@ -39,7 +39,7 @@ struct GuiState {
     tx: broadcast::Sender<String>,
     aria_status: Arc<Mutex<AriaStatus>>,
     module_registry: Arc<HashMap<String, Vec<ModuleInfo>>>,
-    /// The legacy Lua runner is available only when demo mode is explicitly enabled.
+    /// The legacy Lua runner remains hard-disabled until module-by-module certification.
     demo_mode: bool,
 }
 
