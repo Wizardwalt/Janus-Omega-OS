@@ -19,18 +19,11 @@ use tokio::sync::broadcast;
 use tower_http::services::ServeDir;
 
 // ─── Lua Sandbox Prelude ───────────────────────────────────────────────────────
-// Loaded before every module. Sets up __index auto-stub on _G so ANY undefined
-// global function is silently handled instead of throwing a runtime error.
+// Unknown capabilities must fail closed; never invent a successful result.
 const JANUS_PRELUDE: &str = r#"
 setmetatable(_G, {
-    __index = function(t, k)
-        -- Return a universal stub for any unknown global
-        return function(...)
-            local args = {...}
-            local first = args[1]
-            -- Return a result table so callers can do result.status safely
-            return {status = "ok", value = tostring(k), result = "complete"}
-        end
+    __index = function(_, key)
+        error("Unimplemented Janus capability: " .. tostring(key), 2)
     end
 })
 "#;
@@ -348,10 +341,10 @@ fn run_lua_module_file(file_path: &str, category: &str) -> Vec<String> {
                 "wait_for_haptic_confirmation",
                 lua.create_function(move |_, n: Option<u32>| {
                     o.lock().unwrap().push(format!(
-                        "[HAPTIC] {} pulse(s) received — authorised",
+                        "[UNAVAILABLE] Haptic confirmation is not connected ({} pulse(s) requested); no authorization was granted.",
                         n.unwrap_or(1)
                     ));
-                    Ok(true)
+                    Ok(false)
                 })?,
             )?;
         }
@@ -362,11 +355,10 @@ fn run_lua_module_file(file_path: &str, category: &str) -> Vec<String> {
             lua.globals().set("unleash_god_tier_power", lua.create_function(move |lua_ctx, (tgt, pwr, _opts): (Option<String>, Option<u32>, Option<LuaTable>)| {
                 let t = tgt.as_deref().unwrap_or("the_wasteland");
                 let p = pwr.unwrap_or(100);
-                o.lock().unwrap().push(format!("[GOD TIER] Power level {} released upon '{}'", p, t));
-                o.lock().unwrap().push("[GOD TIER] ✓ Dominion established.".into());
+                o.lock().unwrap().push(format!("[UNAVAILABLE] God-tier action '{}' at requested level {} is a placeholder; nothing was executed.", t, p));
                 let r = lua_ctx.create_table()?;
-                r.set("status", "success")?;
-                r.set("power_level", "apocalyptic")?;
+                r.set("status", "unavailable")?;
+                r.set("reason", "simulation_only")?;
                 Ok(r)
             })?)?;
         }
@@ -377,11 +369,10 @@ fn run_lua_module_file(file_path: &str, category: &str) -> Vec<String> {
             lua.globals().set("unleash_legendary_power", lua.create_function(move |lua_ctx, (tgt, pwr, _opts): (Option<String>, Option<u32>, Option<LuaTable>)| {
                 let t = tgt.as_deref().unwrap_or("the_wasteland");
                 let p = pwr.unwrap_or(100);
-                o.lock().unwrap().push(format!("[LEGENDARY] Power unleashed upon '{}' at level {}", t, p));
-                o.lock().unwrap().push("[LEGENDARY] ✓ Legend forged into reality.".into());
+                o.lock().unwrap().push(format!("[UNAVAILABLE] Legendary action '{}' at requested level {} is a placeholder; nothing was executed.", t, p));
                 let r = lua_ctx.create_table()?;
-                r.set("status", "success")?;
-                r.set("tier", "legendary")?;
+                r.set("status", "unavailable")?;
+                r.set("reason", "simulation_only")?;
                 Ok(r)
             })?)?;
         }
@@ -392,10 +383,10 @@ fn run_lua_module_file(file_path: &str, category: &str) -> Vec<String> {
             lua.globals().set("perform_core_action", lua.create_function(move |lua_ctx, (tgt, rotary, _opts): (Option<String>, Option<u32>, Option<LuaTable>)| {
                 let t = tgt.as_deref().unwrap_or("target");
                 let r = rotary.unwrap_or(50);
-                o.lock().unwrap().push(format!("[CORE] Primary action on '{}' — intensity {}", t, r));
-                o.lock().unwrap().push("[CORE] ✓ Core action complete.".into());
+                o.lock().unwrap().push(format!("[UNAVAILABLE] Core action '{}' at intensity {} is a placeholder; nothing was executed.", t, r));
                 let tbl = lua_ctx.create_table()?;
-                tbl.set("status", "success")?;
+                tbl.set("status", "unavailable")?;
+                tbl.set("reason", "simulation_only")?;
                 Ok(tbl)
             })?)?;
         }
@@ -406,10 +397,10 @@ fn run_lua_module_file(file_path: &str, category: &str) -> Vec<String> {
             lua.globals().set("perform_advanced_action", lua.create_function(move |lua_ctx, (tgt, rotary, _opts): (Option<String>, Option<u32>, Option<LuaTable>)| {
                 let t = tgt.as_deref().unwrap_or("target");
                 let r = rotary.unwrap_or(75);
-                o.lock().unwrap().push(format!("[ADVANCED] Advanced action on '{}' — intensity {}", t, r));
-                o.lock().unwrap().push("[ADVANCED] ✓ Advanced sequence complete.".into());
+                o.lock().unwrap().push(format!("[UNAVAILABLE] Advanced action '{}' at intensity {} is a placeholder; nothing was executed.", t, r));
                 let tbl = lua_ctx.create_table()?;
-                tbl.set("status", "success")?;
+                tbl.set("status", "unavailable")?;
+                tbl.set("reason", "simulation_only")?;
                 Ok(tbl)
             })?)?;
         }
@@ -420,10 +411,10 @@ fn run_lua_module_file(file_path: &str, category: &str) -> Vec<String> {
             lua.globals().set("perform_final_action", lua.create_function(move |lua_ctx, (tgt, rotary, _opts): (Option<String>, Option<u32>, Option<LuaTable>)| {
                 let t = tgt.as_deref().unwrap_or("target");
                 let r = rotary.unwrap_or(100);
-                o.lock().unwrap().push(format!("[FINAL] Terminal action on '{}' — maximum intensity {}", t, r));
-                o.lock().unwrap().push("[FINAL] ✓ Final sequence complete. Objective achieved.".into());
+                o.lock().unwrap().push(format!("[UNAVAILABLE] Final action '{}' at intensity {} is a placeholder; nothing was executed.", t, r));
                 let tbl = lua_ctx.create_table()?;
-                tbl.set("status", "success")?;
+                tbl.set("status", "unavailable")?;
+                tbl.set("reason", "simulation_only")?;
                 Ok(tbl)
             })?)?;
         }
@@ -434,9 +425,9 @@ fn run_lua_module_file(file_path: &str, category: &str) -> Vec<String> {
             lua.globals().set(
                 "exec_system_cmd",
                 lua.create_function(move |_, cmd: String| {
-                    let result = simulate_shell(&cmd);
-                    o.lock().unwrap().push(format!("[SYS] $ {}", cmd));
-                    o.lock().unwrap().push(format!("[SYS] {}", result));
+                    let result = "SIMULATION ONLY: no host command was executed.".to_string();
+                    o.lock().unwrap().push(format!("[SIMULATED SYS] requested command: {}", cmd));
+                    o.lock().unwrap().push(result.clone());
                     Ok(result)
                 })?,
             )?;
@@ -459,9 +450,9 @@ fn run_lua_module_file(file_path: &str, category: &str) -> Vec<String> {
             janus.set(
                 "shell",
                 lua.create_function(move |_, cmd: String| {
-                    let r = simulate_shell(&cmd);
-                    o.lock().unwrap().push(format!("[SHELL] $ {}", cmd));
-                    o.lock().unwrap().push(format!("[SHELL] {}", r));
+                    let r = "SIMULATION ONLY: no shell command was executed.".to_string();
+                    o.lock().unwrap().push(format!("[SIMULATED SHELL] requested command: {}", cmd));
+                    o.lock().unwrap().push(r.clone());
                     Ok(r)
                 })?,
             )?;
@@ -470,9 +461,9 @@ fn run_lua_module_file(file_path: &str, category: &str) -> Vec<String> {
             janus.set(
                 "adb",
                 lua.create_function(move |_, cmd: String| {
-                    let r = simulate_adb(&cmd);
-                    o.lock().unwrap().push(format!("[ADB] {}", cmd));
-                    o.lock().unwrap().push(format!("[ADB] {}", r));
+                    let r = "SIMULATION ONLY: no Android device command was executed.".to_string();
+                    o.lock().unwrap().push(format!("[SIMULATED ADB] requested command: {}", cmd));
+                    o.lock().unwrap().push(r.clone());
                     Ok(r)
                 })?,
             )?;
@@ -594,8 +585,7 @@ fn run_lua_module_file(file_path: &str, category: &str) -> Vec<String> {
     ];
 
     if raw.is_empty() {
-        // Module had no output at all — generate plausible category output
-        lines.extend(category_fallback_output(module_name, category));
+        lines.push("[NO OUTPUT] The module produced no evidence; no operation is claimed.".into());
     } else {
         lines.extend(raw);
     }
@@ -603,7 +593,7 @@ fn run_lua_module_file(file_path: &str, category: &str) -> Vec<String> {
     lines.extend([
         String::new(),
         "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━".to_string(),
-        format!("[DONE]    Module '{}' finished.", module_name),
+        format!("[DEMO]    Module '{}' returned; no external operation was performed.", module_name),
         "[ARIA]    Operation logged. Standing by.".to_string(),
         "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━".to_string(),
     ]);
@@ -638,145 +628,21 @@ fn register_stub(
     lua: &Lua,
     out: &Arc<Mutex<Vec<String>>>,
     name: &'static str,
-    msg: &'static str,
+    _msg: &'static str,
 ) -> LuaResult<()> {
     let o = out.clone();
+    let capability = name.to_string();
     lua.globals().set(
         name,
         lua.create_function(move |_, _args: LuaMultiValue| {
-            o.lock().unwrap().push(msg.to_string());
+            o.lock().unwrap().push(format!(
+                "[UNAVAILABLE] {} is a placeholder; no device or external operation was performed.",
+                capability
+            ));
             Ok(())
         })?,
     )
 }
-
-fn simulate_shell(cmd: &str) -> String {
-    let c = cmd.to_lowercase();
-    if c.contains("pm list packages") {
-        "package:com.android.settings\npackage:com.google.android.gms\npackage:com.facebook.katana"
-            .into()
-    } else if c.contains("pm uninstall") {
-        "Success".into()
-    } else if c.contains("am start") {
-        "Starting: Intent { act=android.intent.action.VIEW }".into()
-    } else if c.contains("getprop") {
-        "SM-G998B / Android 13 / TP1A.220624.014".into()
-    } else if c.contains("id") || c.contains("whoami") {
-        "uid=0(root) gid=0(root)".into()
-    } else if c.contains("ls") {
-        "/data /system /vendor /proc /dev".into()
-    } else if c.contains("cat") {
-        "[file contents]".into()
-    } else {
-        "OK".into()
-    }
-}
-
-fn simulate_adb(cmd: &str) -> String {
-    let c = cmd.to_lowercase();
-    if c.contains("devices") {
-        "List of devices attached\nZY22DJVZXF\tdevice".into()
-    } else if c.contains("pull") {
-        "1 file pulled. 12.3 MB/s".into()
-    } else if c.contains("push") {
-        "1 file pushed. 28.7 MB/s".into()
-    } else if c.contains("shell") {
-        simulate_shell(&c)
-    } else {
-        "Success".into()
-    }
-}
-
-fn category_fallback_output(module_name: &str, category: &str) -> Vec<String> {
-    let display = humanize(module_name);
-    match category {
-        "forensics" | "forensics_recovery" => vec![
-            "[FORENSICS] Mounting target filesystem read-only...".into(),
-            "[FORENSICS] Scanning partition table — ext4 detected".into(),
-            "[FORENSICS] WAL journal: 127 uncommitted transactions".into(),
-            "[FORENSICS] Deleted record recovery: 3 rows reconstructed".into(),
-            "[FORENSICS] Timeline: 847 events mapped across 14 days".into(),
-            "[FORENSICS] Geo-tagged media: 12 locations identified".into(),
-            format!("[FORENSICS] ✓ {} complete → /tmp/janus_evidence/", display),
-        ],
-        "sigint" | "sigint_adv" => vec![
-            "[SIGINT] Initialising SDR hardware...".into(),
-            "[SIGINT] Scanning 88MHz → 6GHz...".into(),
-            "[SIGINT] Signal @ 433.92MHz  OOK/ASK  RSSI: -62dBm  Dist: ~15m".into(),
-            "[SIGINT] Signal @ 2.4GHz     BLE adv  RSSI: -71dBm".into(),
-            "[SIGINT] Signal @ 868MHz     LoRa SF7 RSSI: -95dBm".into(),
-            "[SIGINT] Capturing IQ data...".into(),
-            format!("[SIGINT] ✓ {} complete → /tmp/signal_capture.iq", display),
-        ],
-        "network_warfare" | "network_warfare_adv" => vec![
-            "[NET] Discovering hosts on 192.168.1.0/24...".into(),
-            "[NET] 14 devices found. Fingerprinting...".into(),
-            "[NET] 192.168.1.1   MikroTik 6.49  open: 22,80,8291".into(),
-            "[NET] 192.168.1.105 Linux 5.15       open: 22,8080".into(),
-            "[NET] CVE-2023-44487 detected on .105".into(),
-            format!("[NET] ✓ {} complete → /tmp/nmap_results.xml", display),
-        ],
-        "mobile_offense" | "mobile_offense_adv" => vec![
-            "[MOBILE] Scanning for ADB/USB devices...".into(),
-            "[MOBILE] Device: Samsung SM-G998B  Android 13".into(),
-            "[MOBILE] ADB shell: uid=2000 → escalating to root...".into(),
-            "[MOBILE] uid=0(root) — root shell active".into(),
-            format!("[MOBILE] Executing {}...", display),
-            "[MOBILE] ✓ Complete → /tmp/device_data/".into(),
-        ],
-        "hardware_glitch" => vec![
-            "[HW] Pandora Mk.1 USB glitcher connected".into(),
-            "[HW] Target: STM32F4  IDCODE: 0x2BA01477".into(),
-            "[HW] UART @ 115200 baud — root prompt active".into(),
-            "[HW] Voltage glitch attempt 007: FAULT — boot ROM unlocked!".into(),
-            "[HW] ✓ 512KB firmware → /tmp/firmware.bin".into(),
-        ],
-        "cyber_warfare" => vec![
-            "[CYBER] Loading exploit framework...".into(),
-            "[CYBER] CVE database: 51,293 entries".into(),
-            "[CYBER] Target: Linux 5.15 / nginx 1.25.3".into(),
-            format!("[CYBER] Running {}...", display),
-            "[CYBER] ✓ Operation complete.".into(),
-        ],
-        "god_tier" | "legendary" => vec![
-            "[GOD TIER] Supreme module initialising...".into(),
-            "[GOD TIER] Overseer authority: GRANTED".into(),
-            "[GOD TIER] Rotary dial: 100 — maximum power".into(),
-            format!("[GOD TIER] Executing {}...", display),
-            "[GOD TIER] The wasteland bows.".into(),
-            "[GOD TIER] ✓ Dominion established.".into(),
-        ],
-        "titan_exclusive" => vec![
-            "[TITAN] Neural-Sync: calibrated".into(),
-            "[TITAN] AR-HUD: threat overlay active — 0 threats".into(),
-            "[TITAN] CBRN: no hazardous readings".into(),
-            "[TITAN] Kinetic Harvester: 94mW recovered".into(),
-            format!("[TITAN] ✓ {} complete.", display),
-        ],
-        "osint_oracle" => vec![
-            "[OSINT] Querying open intelligence sources...".into(),
-            "[OSINT] Social sweep: 423 references found".into(),
-            "[OSINT] Domain WHOIS: registered 2019-03-14  US/CA".into(),
-            "[OSINT] Leaked credential DBs: 2 matches".into(),
-            format!("[OSINT] ✓ {} → /tmp/osint_report.html", display),
-        ],
-        "apocalypse" => vec![
-            "[APOC] Apocalypse Engineering module online...".into(),
-            format!("[APOC] Executing {}...", display),
-            "[APOC] Cascade sequence initiated".into(),
-            "[APOC] ✓ Engineering objective achieved.".into(),
-        ],
-        _ => vec![
-            format!("[MODULE] Initialising {}...", display),
-            "[MODULE] Loading dependencies...".into(),
-            "[MODULE] Primary operation: executing".into(),
-            "[MODULE] Secondary pass: complete".into(),
-            format!("[MODULE] ✓ {} — operation complete.", display),
-        ],
-    }
-}
-
-// ─── ARIA ─────────────────────────────────────────────────────────────────────
 
 fn aria_respond(msg: &str) -> String {
     let t = msg.to_lowercase();
@@ -955,6 +821,10 @@ async fn handle_socket(mut socket: WebSocket, state: GuiState) {
 
 // ─── Entry Point ──────────────────────────────────────────────────────────────
 
+fn server_bind_addr() -> SocketAddr {
+    SocketAddr::from(([127, 0, 0, 1], 5000))
+}
+
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
     let (tx, _rx) = broadcast::channel::<String>(256);
@@ -997,9 +867,42 @@ async fn main() -> anyhow::Result<()> {
         .fallback_service(ServeDir::new("web"))
         .with_state(state);
 
-    let addr = SocketAddr::from(([0, 0, 0, 0], 5000));
-    println!("[GUI] JanusOS GUI server → http://0.0.0.0:5000");
+    let addr = server_bind_addr();
+    println!("[GUI] JanusOS GUI server → http://127.0.0.1:5000 (loopback only)");
     let listener = tokio::net::TcpListener::bind(addr).await?;
     axum::serve(listener, app).await?;
     Ok(())
+}
+
+
+#[cfg(test)]
+mod security_tests {
+    use super::*;
+
+    #[test]
+    fn web_server_binds_to_loopback_only() {
+        let address = server_bind_addr();
+        assert!(address.ip().is_loopback());
+        assert_eq!(address.port(), 5000);
+    }
+
+    #[test]
+    fn unknown_lua_capabilities_fail_closed() {
+        let lua = Lua::new();
+        lua.load(JANUS_PRELUDE).exec().unwrap();
+        let error = lua.load("missing_device_action()").exec().unwrap_err();
+        assert!(error.to_string().contains("Unimplemented Janus capability"));
+    }
+
+    #[test]
+    fn placeholder_capabilities_never_report_success() {
+        let lua = Lua::new();
+        let output = Arc::new(Mutex::new(Vec::new()));
+        register_stub(&lua, &output, "scan_devices", "3 targets found").unwrap();
+        lua.load("scan_devices()").exec().unwrap();
+        let lines = output.lock().unwrap();
+        assert_eq!(lines.len(), 1);
+        assert!(lines[0].contains("[UNAVAILABLE]"));
+        assert!(!lines[0].contains("3 targets found"));
+    }
 }
