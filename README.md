@@ -74,7 +74,7 @@ Janus-Omega-OS/
 - **Idle thoughts** broadcast every 9 seconds
 
 ### Module Launcher
-- **2,632 module entries** across 17 categories are catalogued. Legacy Lua demo execution is disabled by default; when explicitly enabled, it runs in a loopback-only, memory- and instruction-bounded Lua VM.
+- **2,632 module entries** across 17 categories are catalogued. Legacy Lua module execution is disabled pending module-by-module review and a safe allowlist. The dormant runner is loopback-only and memory/instruction-bounded.
 - Live terminal output streamed line-by-line via **WebSocket** — every `print()`, `overseer_speak()`, `janus.log()` surfaces in real time
 - Android-style app tiles → module list → live terminal output
 
@@ -130,7 +130,7 @@ The server binds `127.0.0.1:5000` only, serves static files from `web/`, and ope
 ## Security and demo boundaries
 
 - The web server is loopback-only. Do not expose it through a reverse proxy, tunnel, LAN bind, or public interface; authentication and TLS are not implemented.
-- Module execution is disabled by default. Setting JANUS_DEMO_MODE=1 enables only local demonstration execution, not real host, Android, radio, network, or hardware operations.
+- Legacy module execution is hard-disabled until every module has passed a safety review and an explicit allowlist is implemented. There is no environment variable that enables it.
 - Shell and ADB interfaces return explicit simulation-only messages. Placeholder device actions return unavailable, haptic confirmation returns false, and unknown Lua capabilities fail closed.
 - Demo Lua has a 16 MiB memory limit and an instruction budget. This is a development safeguard, not a production sandbox certification.
 - The ISO build still uses a root auto-login path and is an isolated lab prototype, not a hardened daily-driver or production image. Do not use it with sensitive data or expose its services to an untrusted network.
