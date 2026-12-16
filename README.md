@@ -74,7 +74,7 @@ Janus-Omega-OS/
 - **Idle thoughts** broadcast every 9 seconds
 
 ### Module Launcher
-- **2,632 modules** across 17 categories executed by a real **Lua 5.4 VM** (`mlua`)
+- **2,632 module entries** across 17 categories are catalogued. Legacy Lua module execution is disabled pending module-by-module review and a safe allowlist. The dormant runner is loopback-only and memory/instruction-bounded.
 - Live terminal output streamed line-by-line via **WebSocket** — every `print()`, `overseer_speak()`, `janus.log()` surfaces in real time
 - Android-style app tiles → module list → live terminal output
 
@@ -89,13 +89,13 @@ Janus-Omega-OS/
 | `janus.adb(cmd)` | Simulated ADB output |
 | `log_to_blackbox(tbl)` | Flight recorder entry |
 | `read_rotary_dial()` | Hardware dial value (1–100) |
-| `wait_for_haptic_confirmation(n)` | Returns `true` (authorised) |
-| `perform_core_action(...)` | Core op → `{status="success"}` |
-| `perform_advanced_action(...)` | Advanced op → `{status="success"}` |
-| `perform_final_action(...)` | Terminal op → `{status="success"}` |
+| `wait_for_haptic_confirmation(n)` | Returns `false`; no authorization is granted |
+| `perform_core_action(...)` | Placeholder → `{status="unavailable"}` |
+| `perform_advanced_action(...)` | Placeholder → `{status="unavailable"}` |
+| `perform_final_action(...)` | Placeholder → `{status="unavailable"}` |
 | `unleash_god_tier_power(...)` | God-tier power stub |
 | `unleash_legendary_power(...)` | Legendary power stub |
-| Any unknown global | Auto-stubbed via `__index` on `_G` — no crashes |
+| Any unknown global | Fails closed with an explicit unimplemented-capability error |
 
 ### Hardware Fleet
 
@@ -123,9 +123,17 @@ cargo build --release --bin janus-web
 ./target/release/janus-web
 ```
 
-The server binds `0.0.0.0:5000`, serves static files from `web/`, and opens a WebSocket at `/ws`. No external services required — SQLite is bundled.
+The server binds `127.0.0.1:5000` only, serves static files from `web/`, and opens a WebSocket at `/ws`. No remote bind or authenticated network access is implemented. No external services are required; SQLite is bundled.
 
 ---
+
+## Security and demo boundaries
+
+- The web server is loopback-only. Do not expose it through a reverse proxy, tunnel, LAN bind, or public interface; authentication and TLS are not implemented.
+- Legacy module execution is hard-disabled until every module has passed a safety review and an explicit allowlist is implemented. There is no environment variable that enables it.
+- Shell and ADB interfaces return explicit simulation-only messages. Placeholder device actions return unavailable, haptic confirmation returns false, and unknown Lua capabilities fail closed.
+- Demo Lua has a 16 MiB memory limit and an instruction budget. This is a development safeguard, not a production sandbox certification.
+- The ISO build still uses a root auto-login path and is an isolated lab prototype, not a hardened daily-driver or production image. Do not use it with sensitive data or expose its services to an untrusted network.
 
 ## ISO Build
 
