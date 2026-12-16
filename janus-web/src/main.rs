@@ -825,6 +825,8 @@ async fn handle_socket(mut socket: WebSocket, state: GuiState) {
 
 // ─── Entry Point ──────────────────────────────────────────────────────────────
 
+const LEGACY_DEMO_EXECUTION_ENABLED: bool = false;
+
 fn server_bind_addr() -> SocketAddr {
     SocketAddr::from(([127, 0, 0, 1], 5000))
 }
@@ -860,10 +862,8 @@ async fn main() -> anyhow::Result<()> {
 
     let module_registry = Arc::new(build_module_registry());
     let total: usize = module_registry.values().map(|v| v.len()).sum();
-    let demo_mode = matches!(
-        std::env::var("JANUS_DEMO_MODE").as_deref(),
-        Ok("1") | Ok("true") | Ok("TRUE")
-    );
+    // Keep the legacy module runner disabled until every module is reviewed and allowlisted.
+    let demo_mode = LEGACY_DEMO_EXECUTION_ENABLED;
     println!(
         "[GUI] Module registry: {} modules across {} categories",
         total,
@@ -901,6 +901,11 @@ async fn main() -> anyhow::Result<()> {
 #[cfg(test)]
 mod security_tests {
     use super::*;
+
+    #[test]
+    fn legacy_module_execution_stays_disabled_until_allowlisted() {
+        assert!(!LEGACY_DEMO_EXECUTION_ENABLED);
+    }
 
     #[test]
     fn web_server_binds_to_loopback_only() {
