@@ -13,6 +13,8 @@
 6. **Invented module results:** the category fallback output previously fabricated scan, forensics, network, and hardware results when a module produced no output. That fallback was removed.
 7. **Unbounded demo scripts:** demo Lua now has a 16 MiB memory limit and an instruction budget to prevent a runaway script from consuming unbounded resources.
 
+Legacy module execution is hard-disabled in this change. The dormant runner has loopback binding, a 16 MiB memory cap, and an instruction budget, but it cannot be enabled by environment variable. Re-enabling it requires a reviewed static allowlist and additional sandbox controls.
+
 ## Verified by new tests
 
 - Server bind address is loopback.
