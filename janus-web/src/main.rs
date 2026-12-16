@@ -846,7 +846,7 @@ fn configure_demo_lua(lua: &Lua) -> LuaResult<()> {
             }
             Ok(VmState::Continue)
         },
-    )?;
+    );
     lua.load(JANUS_PRELUDE).exec()
 }
 
