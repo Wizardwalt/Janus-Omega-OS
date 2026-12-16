@@ -8,12 +8,16 @@ use axum::{
     Router,
 };
 use mlua::prelude::*;
+use mlua::{HookTriggers, VmState};
 use rand::Rng;
 use serde::{Deserialize, Serialize};
 use std::{
     collections::HashMap,
     net::SocketAddr,
-    sync::{Arc, Mutex},
+    sync::{
+        atomic::{AtomicUsize, Ordering},
+        Arc, Mutex,
+    },
 };
 use tokio::sync::broadcast;
 use tower_http::services::ServeDir;
@@ -546,7 +550,7 @@ fn run_lua_module_file(file_path: &str, category: &str) -> Vec<String> {
         )?;
 
         // ── Universal __index auto-stub (catches ALL remaining unknowns) ──────
-        lua.load(JANUS_PRELUDE).exec()?;
+        configure_demo_lua(&lua)?;
 
         // ── Load and execute the module source ────────────────────────────────
         let pre_len = out.lock().unwrap().len();
@@ -825,6 +829,25 @@ fn server_bind_addr() -> SocketAddr {
     SocketAddr::from(([127, 0, 0, 1], 5000))
 }
 
+fn configure_demo_lua(lua: &Lua) -> LuaResult<()> {
+    // Demo modules are untrusted inputs: cap memory and VM instructions.
+    lua.set_memory_limit(16 * 1024 * 1024)?;
+    let instructions = Arc::new(AtomicUsize::new(0));
+    let budget = instructions.clone();
+    lua.set_hook(
+        HookTriggers::new().every_nth_instruction(10_000),
+        move |_, _| {
+            if budget.fetch_add(10_000, Ordering::Relaxed) >= 1_000_000 {
+                return Err(mlua::Error::RuntimeError(
+                    "demo Lua instruction budget exceeded".into(),
+                ));
+            }
+            Ok(VmState::Continue)
+        },
+    )?;
+    lua.load(JANUS_PRELUDE).exec()
+}
+
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
     let (tx, _rx) = broadcast::channel::<String>(256);
@@ -889,9 +912,18 @@ mod security_tests {
     #[test]
     fn unknown_lua_capabilities_fail_closed() {
         let lua = Lua::new();
-        lua.load(JANUS_PRELUDE).exec().unwrap();
+        configure_demo_lua(&lua).unwrap();
         let error = lua.load("missing_device_action()").exec().unwrap_err();
         assert!(error.to_string().contains("Unimplemented Janus capability"));
+    }
+
+
+    #[test]
+    fn demo_lua_execution_is_bounded() {
+        let lua = Lua::new();
+        configure_demo_lua(&lua).unwrap();
+        let error = lua.load("while true do end").exec().unwrap_err();
+        assert!(error.to_string().contains("instruction budget exceeded"));
     }
 
     #[test]
